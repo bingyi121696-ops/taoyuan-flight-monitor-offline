@@ -1,5 +1,7 @@
 # 停用的雲端候選
 
+正式 TXT 採集的停用接線及啟動條件見 [正式部署](PRODUCTION.md)。以下描述既有的合成方案。
+
 外部排程事件的 scheduledTime 直接轉為帶時區的原定時槽，與試行起點一起送入 GitHub workflow_dispatch。GitHub-hosted runner 的派工只接受預設分支的時槽輸入。同一 concurrency group 不取消執行中的工作。GitHub 可能替換等候中的工作，因此應接受缺槽。工作重跑沿用原輸入。試行每半小時一槽，共 336 槽。過早、逾窗或與前次完成間距不足時略過。
 
 目前 Worker 硬停用，未有部署設定。GitHub 手動派工只執行合成測試，並在無網路的程序中用臨時 Git 權威及兩個獨立副本檢查時槽與寫入。寫入共用狀態的 job 硬停用。即使將來開啟共用合成 job，也只能生成內建合成資料，且只能寫入 cloud-synthetic-state。採集器仍以原來的停用路徑執行。

@@ -1,0 +1,47 @@
+name: TXT collection
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial_start:
+        description: Locked trial start in ISO 8601 with timezone
+        required: true
+        type: string
+      scheduled_slot:
+        description: Original cron slot in ISO 8601 with timezone
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flight-monitor-production
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    # After approval, replace false with the condition in PRODUCTION.md.
+    if: ${{ false }}
+    runs-on: [self-hosted, linux, flight-monitor-private]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run one scheduled slot with the private persistent database
+        env:
+          FLIGHT_MONITOR_JOB: collection
+          FLIGHT_MONITOR_SOURCE_APPROVED: ${{ vars.FLIGHT_MONITOR_SOURCE_APPROVED }}
+          FLIGHT_MONITOR_STORAGE_APPROVED: ${{ vars.FLIGHT_MONITOR_STORAGE_APPROVED }}
+          DB_PATH: ${{ vars.FLIGHT_MONITOR_DB_PATH }}
+          TRIAL_START: ${{ vars.FLIGHT_MONITOR_TRIAL_START }}
+          DISPATCH_TRIAL_START: ${{ inputs.trial_start }}
+          SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          test "$REPO_PRIVATE" = true
+          test -n "$TRIAL_START" && test "$TRIAL_START" = "$DISPATCH_TRIAL_START"
+          umask 077
+          node collector.mjs collect "$DB_PATH" "$TRIAL_START" "$SCHEDULED_SLOT"

@@ -154,9 +154,10 @@ export function liveAllowed(config, env = process.env) {
   return config.profile === 'local';
 }
 
-async function download(cutoff) {
-  const remaining = cutoff - Date.now();
-  if (remaining <= 0) return {};
+async function download(cutoff, scheduled) {
+  const current = Date.now();
+  const remaining = cutoff - current;
+  if (current < scheduled || remaining <= 0) return {};
   const response = await new Promise((done, reject) => {
     get(SOURCE, {
       agent: false,
@@ -181,8 +182,12 @@ async function download(cutoff) {
 }
 
 async function main([command, path, startText, slotText]) {
-  // Deliberately compiled off in this candidate. Changing it needs a reviewed release.
-  const config = { enabled: false, network_enabled: false, profile: 'local' };
+  // The dedicated workflow is disabled until both deployment approvals are in place.
+  const config = process.env.GITHUB_ACTIONS === 'true' ? {
+    profile: 'self-hosted',
+    enabled: process.env.FLIGHT_MONITOR_STORAGE_APPROVED === '1',
+    network_enabled: process.env.FLIGHT_MONITOR_SOURCE_APPROVED === '1',
+  } : { enabled: false, network_enabled: false, profile: 'local' };
   if ((!command || command === 'collect') && !liveAllowed(config)) return { status: 'disabled' };
   if (!['collect', 'init', 'report'].includes(command)) throw new Error('Expected init, report or collect');
   if (!path || !isAbsolute(path)) throw new Error('Expected absolute database path');
@@ -196,7 +201,12 @@ async function main([command, path, startText, slotText]) {
   try {
     if (command === 'init') return { status: 'initialized' };
     if (command === 'report') return publicReport(db, Date.now());
-    return { status: await runSlot(db, parseScheduledTime(slotText), { now: Date.now, fetchOnce: download }) };
+    const scheduled = parseScheduledTime(slotText);
+    const status = await runSlot(db, scheduled, {
+      now: Date.now,
+      fetchOnce: cutoff => download(cutoff, scheduled),
+    });
+    return { status };
   } finally { db.close(); }
 }
 
