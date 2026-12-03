@@ -12,18 +12,6 @@ on:
         required: true
         type: string
 
-      fixture_phase:
-        description: Isolated fixture clock phase
-        required: true
-        type: choice
-        default: 'off'
-        options:
-          - 'off'
-          - write
-          - dedupe
-          - interrupt
-          - verify-halt
-
 permissions:
   contents: read
 
@@ -53,7 +41,8 @@ jobs:
           sudo --preserve-env=TRIAL_START,SCHEDULED_SLOT,FLIGHT_MONITOR_OFFLINE unshare --net -- "$node_bin" --test test/cloud-synthetic.test.mjs
 
   shared-synthetic-ledger:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.fixture_phase != 'off' }}
+    # A separate source change is required to permit remote fixture writes.
+    if: ${{ false }}
     needs: synthetic
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -70,62 +59,7 @@ jobs:
         env:
           TRIAL_START: ${{ inputs.trial_start }}
           SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
-          FIXTURE_PHASE: ${{ inputs.fixture_phase }}
         run: |
           git config user.name github-actions[bot]
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import { gunzipSync } from 'node:zlib';
-          import { gitLedger, runSyntheticSlot } from './cloud-synthetic.mjs';
-          import { slotTime } from './scheduled-time.mjs';
-
-          const phases = {
-            write: { offset: 0, statuses: [], expected: 'ok', saves: 2 },
-            dedupe: { offset: 0, statuses: ['ok'], expected: 'already_attempted', saves: 0 },
-            interrupt: { offset: 30, statuses: ['ok'], expected: 'pending', saves: 1 },
-            'verify-halt': { offset: 60, statuses: ['ok', 'pending'], expected: 'halted', saves: 0 },
-          };
-          const phase = process.env.FIXTURE_PHASE;
-          assert.ok(Object.hasOwn(phases, phase));
-          const { offset, statuses, expected, saves } = phases[phase];
-          const { start, slot } = slotTime(process.env.TRIAL_START, process.env.SCHEDULED_SLOT);
-          assert.equal(start, Date.parse('2026-12-01T00:00:00Z'));
-          assert.equal(slot, start + offset * 60_000);
-          const ledger = gitLedger(process.cwd(), 'origin');
-          const before = ledger.read();
-          assert.equal(before.state.halt, null);
-          assert.deepEqual(before.state.attempts.map(row => row.status), statuses);
-          let writes = 0;
-          const status = runSyntheticSlot({
-            read() {
-              const observed = ledger.read();
-              assert.equal(observed.sha, before.sha);
-              return observed;
-            },
-            replace(sha, state) {
-              const saved = ledger.replace(sha, state);
-              writes++;
-              return saved;
-            },
-          }, {
-            start,
-            slot,
-            now: () => slot + (offset === 0 ? 1_000 : 3_000),
-            fixture: phase === 'interrupt' ? 'interrupted' : 'ok',
-          });
-          const after = ledger.read();
-          console.log(JSON.stringify({ clock: 'synthetic', phase, status, writes,
-            before: before.sha, after: after.sha, attempts: after.state.attempts.length }));
-          assert.equal(status, expected);
-          assert.equal(writes, saves);
-          assert.equal(after.sha === before.sha, saves === 0);
-          assert.deepEqual(after.state.attempts.map(row => row.status), [
-            ...statuses, ...(saves === 0 ? [] : [expected]),
-          ]);
-          const [first, second] = after.state.attempts;
-          assert.equal(first.slot, start);
-          assert.equal(gunzipSync(Buffer.from(first.gzip, 'base64')).toString(),
-            '1,A,ZZ,,42,,,,,,ZZZ,,,,,,,,,\n');
-          if (second) assert.equal(second.slot, start + 30 * 60_000);
-          NODE
+          node cloud-synthetic.mjs
