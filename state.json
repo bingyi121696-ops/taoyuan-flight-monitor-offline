@@ -1,1 +1,1 @@
-{"version":1,"start":1796083200000,"synthetic":true,"attempts":[{"slot":1796083200000,"finished":1796083201000,"http":200,"status":"ok","gzip":"H4sIAAAAAAAAAzPUcdSJitLRMTHSAYMoEAcKuADQU2SdHQAAAA=="}],"halt":null}
+{"version":1,"start":1796083200000,"synthetic":true,"attempts":[{"slot":1796083200000,"finished":1796083201000,"http":200,"status":"ok","gzip":"H4sIAAAAAAAAAzPUcdSJitLRMTHSAYMoEAcKuADQU2SdHQAAAA=="},{"slot":1796085000000,"status":"pending"}],"halt":null}
