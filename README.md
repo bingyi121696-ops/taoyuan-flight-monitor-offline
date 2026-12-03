@@ -22,18 +22,18 @@
 
 採集器接收明確的 trial-start 和 scheduled-slot，兩者皆送完整 ISO 時間含時區，建議以台北 +08:00 設定試行起點。每槽接受原定時刻到 10 分鐘前的區間，且截止前結束請求。忘記喚醒、超時或晚到一整槽都列缺槽，禁止用工作實際啟動時間重算時槽。10 分鐘容忍是工程設定。每次新請求都要距離上一個已完成請求至少 30 分鐘。SQLite 會與結果一併保存主機開機後經過時間，並同時檢查民用時鐘和主機經過時間。考慮主機時間讀值取整，間隔另留 1 秒。開機未滿 30 分鐘又 1 秒、舊庫已有完成記錄卻缺少間隔紀錄、或間隔不足時，該次啟動回傳 `spacing_guard`。過了窗口仍無請求就列缺槽。日常請求只按原定時槽觸發，避免為了覆蓋率補抓。
 
-未來正式 Actions 工作應獨立於 PR 測試，限受控預設分支及專用自架 runner。以同一 concurrency group 且不取消執行中工作輔助序列化，SQLite 仍是權威。PR 工作用 GitHub-hosted 並保留網路隔離。正式工作必須提供可信原定時槽，並將排定時槽固定到重跑時；GitHub schedule 可能延遲或丟失，文件的 cron 表達式本身不識別是哪次排定時刻。若無可靠時槽來源，先採本機能傳遞排定時刻的觸發方式。GitHub-hosted 在此版本會被拒絕；專用 self-hosted profile、runner 標記和工作標記都要通過，強制離線優先。[GitHub 排程](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+正式 Actions 部署見 [PRODUCTION.md](PRODUCTION.md)。停用候選使用標準 GitHub-hosted runner，原定時槽由 Cloudflare 傳入；可選授權公開的 Git 儲存或經核准的私有 D1 Free。本文的 SQLite CLI 與離線測試可獨立執行。
 
 ## 私有儲存和驗收
 
 | 方式 | 判定 |
 | --- | --- |
 | 現有本機磁碟 | 增量服務費可為零。用 repo 外的權限受限目錄、既有備份媒體及可持續開機的主機。驗證備份與還原，不把同步資料夾當活躍 SQLite。 |
-| GitHub Actions 自架 runner | Actions 使用可免費，資料仍存在既有自架主機。維護、主機可用性和備份仍需自行負責。 |
+| 標準 GitHub-hosted runner | 公開 repo 的標準 runner 免費，雲端排程可在筆電關機時運作。儲存及來源條件見 [正式部署](PRODUCTION.md)。 |
 | GitHub-hosted 及 artifacts/cache | Runner 磁碟跨 job 不持久；artifact 有保存期限與額度，cache 有逐出機制。Git 私有庫會寫入歷史且有容量限制，並涉及把來源資料傳給第三方。因此未確認有滿足全部要求的免費 GitHub 私有持久化。 |
 
 [GitHub Actions 費用](https://docs.github.com/en/enterprise-cloud%40latest/billing/concepts/product-billing/github-actions) · [GitHub 配額](https://docs.github.com/en/actions/reference/limits) · [快取逐出](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
 
 本機以 `node collector.mjs` 驗證停用，並以 `node --test test/collector.test.mjs` 執行合成驗收。完整合成回放使用兩個可控時鐘並逐槽加 1 秒，驗證 336 槽可有 336 次有效嘗試且無重複與未結狀態。另一個跨程序回放會故意延遲、模擬時鐘跳動及重開機，驗證間隔守衛的缺槽行為。這些測試使用合成回應。固定每半小時的現實排程可能因間隔保護產生更多缺槽。真實試行結束後要求清冊恰為 336 槽，每槽最多一次且按原定時槽歸檔。逐類公布成功、缺槽、拒絕、格式異常、未確定等數目；336 個成功是完整覆蓋。任何 403／429 或不確定結果均以停採為准，不為覆蓋率補抓。
 
-最短啟動路徑是確認端點可依擬定頻率自動存取及本機保留後，使用現有主機、初始化一個新的私有 SQLite、以合成資料演練同一路徑和故障回退，再審閱並開啟本機試行版本。若確定的授權只涵蓋私下使用，持續只保存於本機。公開報表與正式 Actions 銜接可在試行後另行審查。
+雲端試行須先確認來源及儲存授權，再依 [正式部署](PRODUCTION.md) 核實免費額度、初始化權威狀態及開啟派工。

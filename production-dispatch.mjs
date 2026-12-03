@@ -1,5 +1,6 @@
 import { dispatchBody } from './cloud-dispatch.mjs';
 import { parseScheduledTime } from './scheduled-time.mjs';
+import { productionIO } from './production-storage.mjs';
 
 const endpoint = 'https://api.github.com/repos/bingyi121696-ops/taoyuan-flight-monitor-offline/actions/workflows/cloud-collection.yml/dispatches';
 const interval = 30 * 60_000;
@@ -7,6 +8,7 @@ const window = 10 * 60_000;
 const cron = '*/30 * * * *';
 
 export default {
+  fetch: productionIO,
   async scheduled(controller, env) {
     controller.noRetry();
     if (env.DISPATCH_ENABLED !== '1') return;

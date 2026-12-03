@@ -9,9 +9,8 @@ import { validPayload } from './collector.mjs';
 const interval = 30 * 60_000;
 const grace = 10 * 60_000;
 const slots = 336;
-const ref = 'refs/heads/cloud-synthetic-state';
-
-export function gitLedger(cwd, remote) {
+export function gitLedger(cwd, remote, production = false) {
+  const ref = production ? 'refs/heads/cloud-production-state' : 'refs/heads/cloud-synthetic-state';
   const git = (args, input) => execFileSync('git', args, {
     cwd, input, encoding: 'utf8', timeout: 25_000, stdio: ['pipe', 'pipe', 'pipe'],
   }).trim();
@@ -24,14 +23,25 @@ export function gitLedger(cwd, remote) {
   return {
     read() {
       const sha = head();
-      git(['fetch', '--no-tags', remote, ref]);
+      git(['fetch', '--no-tags', ...(production ? ['--depth=1', '--filter=blob:none'] : []), remote, ref]);
       if (git(['rev-parse', 'FETCH_HEAD']) !== sha) throw new Error('Authority changed during read');
       return { sha, state: JSON.parse(git(['show', sha + ':state.json'])) };
     },
-    replace(expected, state) {
+    replace(expected, state, snapshot) {
       const blob = git(['hash-object', '-w', '--stdin'], JSON.stringify(state));
-      const tree = git(['mktree'], '100644 blob ' + blob + '\tstate.json\n');
-      const sha = git(['commit-tree', tree, '-p', expected, '-m', 'Synthetic cloud state ' + randomUUID()]);
+      const entries = ['100644 blob ' + blob + '\tstate.json'];
+      if (production && expected) {
+        entries.push(...git(['ls-tree', expected]).split('\n').filter(line => line.endsWith('.txt.gz')));
+      }
+      if (production && snapshot) {
+        const gzip = git(['hash-object', '-w', '--stdin'], snapshot.bytes);
+        entries.push('100644 blob ' + gzip + '\t' + snapshot.slot + '.txt.gz');
+      }
+      // A filtered production fetch already verified the inherited tree entries.
+      const tree = git(production ? ['mktree', '--missing'] : ['mktree'], entries.join('\n') + '\n');
+      const parent = expected ? ['-p', expected] : [];
+      const label = production ? 'Production cloud state' : 'Synthetic cloud state';
+      const sha = git(['commit-tree', tree, ...parent, '-m', label + ' ' + randomUUID()]);
       git(['push', '--force-with-lease=' + ref + ':' + expected, remote, sha + ':' + ref]);
       if (head() !== sha) throw new Error('Commit could not be confirmed');
       return sha;

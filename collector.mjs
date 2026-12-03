@@ -143,8 +143,7 @@ export function publicReport(db, now) {
   return { halt, slots };
 }
 
-// The fixture test workflow always sets the offline flag. A future dedicated
-// workflow would need the self-hosted runner and explicit rollout profile.
+// This gate applies to the legacy SQLite CLI. The cloud job uses its own gate.
 export function liveAllowed(config, env = process.env) {
   if (config.enabled !== true || config.network_enabled !== true || env.FLIGHT_MONITOR_OFFLINE === '1') return false;
   if (env.GITHUB_ACTIONS === 'true') {
@@ -154,8 +153,8 @@ export function liveAllowed(config, env = process.env) {
   return config.profile === 'local';
 }
 
-async function download(cutoff, scheduled) {
-  const current = Date.now();
+export async function download(cutoff, scheduled, now = Date.now) {
+  const current = now();
   const remaining = cutoff - current;
   if (current < scheduled || remaining <= 0) return {};
   const response = await new Promise((done, reject) => {

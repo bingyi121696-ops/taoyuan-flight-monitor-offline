@@ -19,29 +19,60 @@ concurrency:
   group: flight-monitor-production
   cancel-in-progress: false
 
+env:
+  FLIGHT_MONITOR_JOB: cloud-collection
+  FLIGHT_MONITOR_SOURCE_APPROVED: ${{ vars.FLIGHT_MONITOR_SOURCE_APPROVED }}
+  FLIGHT_MONITOR_CLOCK_APPROVED: ${{ vars.FLIGHT_MONITOR_CLOCK_APPROVED }}
+  STORAGE_MODE: ${{ vars.FLIGHT_MONITOR_STORAGE_MODE }}
+  PUBLIC_GIT_APPROVED: ${{ vars.PUBLIC_GIT_APPROVED }}
+  PRIVATE_D1_APPROVED: ${{ vars.PRIVATE_D1_APPROVED }}
+  D1_FREE_CONFIRMED: ${{ vars.D1_FREE_CONFIRMED }}
+  D1_TRIAL_BYTES: ${{ vars.D1_TRIAL_BYTES }}
+  TRIAL_START: ${{ vars.FLIGHT_MONITOR_TRIAL_START }}
+  DISPATCH_TRIAL_START: ${{ inputs.trial_start }}
+  SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
+  REPO_PRIVATE: ${{ github.event.repository.private }}
+  PRODUCTION_WORKER_URL: ${{ vars.PRODUCTION_WORKER_URL }}
+
 jobs:
-  collect:
-    # After approval, replace false with the condition in PRODUCTION.md.
+  public-git:
+    # Replace false only with the corresponding condition in PRODUCTION.md.
     if: ${{ false }}
-    runs-on: [self-hosted, linux, flight-monitor-private]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Collect one authorized slot
+        env:
+          PRODUCTION_IO_TOKEN: ${{ secrets.PRODUCTION_IO_TOKEN }}
+        run: |
+          test "$STORAGE_MODE" = public-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node cloud-collection.mjs
+
+  private-d1:
+    # Replace false only with the corresponding condition in PRODUCTION.md.
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Run one scheduled slot with the private persistent database
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Collect one authorized slot
         env:
-          FLIGHT_MONITOR_JOB: collection
-          FLIGHT_MONITOR_SOURCE_APPROVED: ${{ vars.FLIGHT_MONITOR_SOURCE_APPROVED }}
-          FLIGHT_MONITOR_STORAGE_APPROVED: ${{ vars.FLIGHT_MONITOR_STORAGE_APPROVED }}
-          DB_PATH: ${{ vars.FLIGHT_MONITOR_DB_PATH }}
-          TRIAL_START: ${{ vars.FLIGHT_MONITOR_TRIAL_START }}
-          DISPATCH_TRIAL_START: ${{ inputs.trial_start }}
-          SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
-          REPO_PRIVATE: ${{ github.event.repository.private }}
+          PRODUCTION_IO_TOKEN: ${{ secrets.PRODUCTION_IO_TOKEN }}
         run: |
-          set -euo pipefail
-          test "$REPO_PRIVATE" = true
-          test -n "$TRIAL_START" && test "$TRIAL_START" = "$DISPATCH_TRIAL_START"
-          umask 077
-          node collector.mjs collect "$DB_PATH" "$TRIAL_START" "$SCHEDULED_SLOT"
+          test "$STORAGE_MODE" = d1
+          node cloud-collection.mjs
