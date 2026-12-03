@@ -5,6 +5,8 @@ import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
+import { parseScheduledTime } from './scheduled-time.mjs';
+export { parseScheduledTime } from './scheduled-time.mjs';
 
 const SOURCE = 'https://www.taoyuan-airport.com/uploads/flightx/a_flight_v4.txt';
 const STEP = 30 * 60_000;
@@ -63,18 +65,6 @@ export function validPayload(bytes) {
       /^[A-Z0-9]{1,4}$/.test(fields[4].trim()) && /^[A-Z]{3}$/.test(fields[10].trim()) &&
       !/[\r<>]/.test(row);
   });
-}
-
-export function parseScheduledTime(text) {
-  const format = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
-  if (!format.test(text)) throw new Error('Expected ISO time with explicit time zone');
-  const time = Date.parse(text);
-  const calendar = text.slice(0, 10);
-  if (!Number.isFinite(time) || Number(text.slice(11, 13)) > 23 ||
-      new Date(Date.parse(calendar + 'T00:00:00Z')).toISOString().slice(0, 10) !== calendar) {
-    throw new Error('Invalid ISO time');
-  }
-  return time;
 }
 
 export async function runSlot(db, scheduled, { now, uptimeMs = () => Math.floor(uptime()) * 1000, fetchOnce }) {

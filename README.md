@@ -2,6 +2,8 @@
 
 基準為原儲存庫 `main` 的 [6ae66041a2562511e717724a7a39cf96928546f3](https://github.com/bingyi121696-ops/taoyuan-flight-monitor/commit/6ae66041a2562511e717724a7a39cf96928546f3)；另讀取 [main README](https://github.com/bingyi121696-ops/taoyuan-flight-monitor/blob/main/README.md)。本候選固定七天、每半小時一槽。採集設定在程式內雙重關閉。只提供 Node.js 24 的合成測試。
 
+後續部署採用[停用的雲端候選](CLOUD.md)。以下 SQLite 說明保留供既有程式與測試查閱。
+
 ## 授權與自動存取
 
 - 桃機宣告就適用範圍內公開發布的著作權資料提供免費、非專屬利用，並要求標註來源。未查到點名這個 TXT URL 的授權、30 分鐘自動存取規則或公開再散布原始快照的明確依據。交通部另列「桃園國際機場即時航班第二版」，其資料集條件應依各自資源確認。[桃機宣告](https://web.taoyuan-airport.com/openinfo?lang=en) · [交通部資料集](https://www.motc.gov.tw/201506260001/app/govdata_list/view?id=1615&module=datagov&serno=202605200001)

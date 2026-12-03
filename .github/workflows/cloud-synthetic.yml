@@ -1,0 +1,65 @@
+name: Synthetic cloud dispatch
+
+on:
+  workflow_dispatch:
+    inputs:
+      trial_start:
+        description: Trial start in ISO 8601 with timezone
+        required: true
+        type: string
+      scheduled_slot:
+        description: Original scheduled slot in ISO 8601 with timezone
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flight-monitor-cloud-synthetic
+  cancel-in-progress: false
+
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify the supplied slot against fixture-only Git state
+        env:
+          TRIAL_START: ${{ inputs.trial_start }}
+          SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
+          FLIGHT_MONITOR_OFFLINE: '1'
+        run: |
+          node_bin="$(command -v node)"
+          sudo --preserve-env=TRIAL_START,SCHEDULED_SLOT,FLIGHT_MONITOR_OFFLINE unshare --net -- "$node_bin" --test test/cloud-synthetic.test.mjs
+
+  shared-synthetic-ledger:
+    # A separate source change is required to permit remote fixture writes.
+    if: ${{ false }}
+    needs: synthetic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Write only a generated fixture to the initialized state branch
+        env:
+          TRIAL_START: ${{ inputs.trial_start }}
+          SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node cloud-synthetic.mjs
