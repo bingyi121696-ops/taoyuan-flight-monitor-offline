@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { get } from 'node:https';
+import { uptime } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -29,6 +30,7 @@ export function open(path, start, initialize = false) {
     if (db.prepare('SELECT start FROM trial WHERE id=1').get()?.start !== start) {
       throw new Error('Missing or different trial');
     }
+    db.exec('CREATE TABLE IF NOT EXISTS request_clock (id INTEGER PRIMARY KEY CHECK(id=1), finished_uptime INTEGER NOT NULL)');
     return db;
   } catch (error) {
     db.close();
@@ -63,7 +65,19 @@ export function validPayload(bytes) {
   });
 }
 
-export async function runSlot(db, scheduled, { now, fetchOnce }) {
+export function parseScheduledTime(text) {
+  const format = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
+  if (!format.test(text)) throw new Error('Expected ISO time with explicit time zone');
+  const time = Date.parse(text);
+  const calendar = text.slice(0, 10);
+  if (!Number.isFinite(time) || Number(text.slice(11, 13)) > 23 ||
+      new Date(Date.parse(calendar + 'T00:00:00Z')).toISOString().slice(0, 10) !== calendar) {
+    throw new Error('Invalid ISO time');
+  }
+  return time;
+}
+
+export async function runSlot(db, scheduled, { now, uptimeMs = () => Math.floor(uptime()) * 1000, fetchOnce }) {
   const claim = transaction(db, () => {
     const { start, halt } = db.prepare('SELECT start, halt FROM trial WHERE id=1').get();
     const attempted = now();
@@ -74,6 +88,16 @@ export async function runSlot(db, scheduled, { now, fetchOnce }) {
     if (halt) return 'halted';
     if (db.prepare("SELECT 1 FROM slot WHERE state='pending'").get()) return 'pending';
     if (db.prepare('SELECT 1 FROM slot WHERE time=?').get(scheduled)) return 'already_attempted';
+    const { finished } = db.prepare('SELECT MAX(finished) AS finished FROM slot').get();
+    const clock = db.prepare('SELECT finished_uptime FROM request_clock WHERE id=1').get();
+    const elapsed = uptimeMs();
+    // Leave a second for uptime rounding. After reboot, wait out the same
+    // interval from boot even if the wall clock has jumped forward.
+    if (!Number.isSafeInteger(elapsed) || elapsed < STEP + 1000 ||
+        (finished !== null && (!clock || attempted - finished < STEP ||
+          (elapsed >= clock.finished_uptime && elapsed - clock.finished_uptime < STEP + 1000)))) {
+      return 'spacing_guard';
+    }
     db.prepare("INSERT INTO slot(time, attempted, state) VALUES (?, ?, 'pending')").run(scheduled, attempted);
     return 'claimed';
   });
@@ -86,6 +110,10 @@ export async function runSlot(db, scheduled, { now, fetchOnce }) {
     : (http === null ? 'download_error' : 'http_error');
 
   return transaction(db, () => {
+    const finished = now();
+    const finishedUptime = uptimeMs();
+    if (!Number.isSafeInteger(finishedUptime) || finishedUptime < 0) throw new Error('Invalid uptime');
+    db.prepare('INSERT OR REPLACE INTO request_clock VALUES (1, ?)').run(finishedUptime);
     let digest = null;
     if (state === 'ok') {
       digest = createHash('sha256').update(response.bytes).digest('hex');
@@ -93,7 +121,7 @@ export async function runSlot(db, scheduled, { now, fetchOnce }) {
     }
     if (http === 403 || http === 429) db.prepare('UPDATE trial SET halt=? WHERE id=1').run(String(http));
     const updated = db.prepare("UPDATE slot SET state=?, finished=?, http=?, digest=? WHERE time=? AND state='pending'")
-      .run(state, now(), http, digest, scheduled);
+      .run(state, finished, http, digest, scheduled);
     if (updated.changes !== 1) throw new Error('Pending claim changed');
     return state;
   });
@@ -173,12 +201,12 @@ async function main([command, path, startText, slotText]) {
     const { statSync } = await import('node:fs');
     if (!statSync(path).isFile()) throw new Error('Missing persistent database');
   }
-  const start = Date.parse(startText);
+  const start = parseScheduledTime(startText);
   const db = open(path, start, command === 'init');
   try {
     if (command === 'init') return { status: 'initialized' };
     if (command === 'report') return publicReport(db, Date.now());
-    return { status: await runSlot(db, Date.parse(slotText), { now: Date.now, fetchOnce: download }) };
+    return { status: await runSlot(db, parseScheduledTime(slotText), { now: Date.now, fetchOnce: download }) };
   } finally { db.close(); }
 }
 
