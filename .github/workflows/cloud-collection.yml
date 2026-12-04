@@ -22,6 +22,7 @@ concurrency:
 env:
   FLIGHT_MONITOR_JOB: cloud-collection
   FLIGHT_MONITOR_SOURCE_APPROVED: ${{ vars.FLIGHT_MONITOR_SOURCE_APPROVED }}
+  FLIGHT_MONITOR_RESEARCH_SOURCE_DECISION: ${{ vars.FLIGHT_MONITOR_RESEARCH_SOURCE_DECISION }}
   FLIGHT_MONITOR_CLOCK_APPROVED: ${{ vars.FLIGHT_MONITOR_CLOCK_APPROVED }}
   STORAGE_MODE: ${{ vars.FLIGHT_MONITOR_STORAGE_MODE }}
   PUBLIC_GIT_APPROVED: ${{ vars.PUBLIC_GIT_APPROVED }}
@@ -62,7 +63,7 @@ jobs:
     if: >-
       ${{ github.event_name == 'workflow_dispatch' &&
           github.ref == 'refs/heads/main' &&
-          vars.FLIGHT_MONITOR_SOURCE_APPROVED == '1' &&
+          vars.FLIGHT_MONITOR_RESEARCH_SOURCE_DECISION == '1' &&
           vars.FLIGHT_MONITOR_CLOCK_APPROVED == '1' &&
           vars.FLIGHT_MONITOR_STORAGE_MODE == 'd1' &&
           vars.PRIVATE_D1_APPROVED == '1' &&

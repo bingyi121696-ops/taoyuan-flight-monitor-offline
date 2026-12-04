@@ -124,10 +124,10 @@ export function cloudAllowed(env) {
     env.GITHUB_REPOSITORY === repository &&
     env.RUNNER_ENVIRONMENT === 'github-hosted' && env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     env.GITHUB_REF === 'refs/heads/main' &&
-    env.FLIGHT_MONITOR_JOB === 'cloud-collection' && env.FLIGHT_MONITOR_SOURCE_APPROVED === '1' &&
+    env.FLIGHT_MONITOR_JOB === 'cloud-collection' &&
     env.FLIGHT_MONITOR_CLOCK_APPROVED === '1' && (
-      (env.STORAGE_MODE === 'public-git' && env.REPO_PRIVATE === 'false' && env.PUBLIC_GIT_APPROVED === '1') ||
-      (env.STORAGE_MODE === 'd1' && env.PRIVATE_D1_APPROVED === '1' && env.D1_FREE_CONFIRMED === '1'));
+      (env.STORAGE_MODE === 'public-git' && env.FLIGHT_MONITOR_SOURCE_APPROVED === '1' && env.REPO_PRIVATE === 'false' && env.PUBLIC_GIT_APPROVED === '1') ||
+      (env.STORAGE_MODE === 'd1' && env.FLIGHT_MONITOR_RESEARCH_SOURCE_DECISION === '1' && env.PRIVATE_D1_APPROVED === '1' && env.D1_FREE_CONFIRMED === '1'));
 }
 
 async function main(env, [command, startText, mode, limitText]) {

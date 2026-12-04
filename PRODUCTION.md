@@ -1,5 +1,11 @@
 # 正式 TXT 採集部署
 
+## 私有學術研究的來源決策（2026-12-04）
+
+研究者接受現有時鐘條件與來源使用的不確定性，決定以非營利、私有學術用途啟用七天試行。適用來源為桃園國際機場官方[航班資訊純文字版](https://www.taoyuan-airport.com/flightopendata)所列的客機 v4 TXT，資料出處為桃園國際機場股份有限公司。依該頁引用條件，保留原始內容及來源署名，gzip 快照只存私有 D1。未取得桃機個別書面授權，亦未取得桃機對本試行的背書或派工許可。已查閱來源頁及[網站安全政策](https://www.taoyuan-airport.com/cts)，未發現明確禁止本次自動採集的條文。網站的 robots.txt 請求轉向首頁，沒有可讀規則可作額外依據。遇明確禁止或存取拒絕，停止採集。政府開放資料平臺目前列的是不同的 CSV 端點。
+
+私有 D1 workflow 與 runner 使用 `FLIGHT_MONITOR_RESEARCH_SOURCE_DECISION=1` 記錄本次研究者決策，`PRIVATE_D1_APPROVED=1` 記錄研究者同意私有儲存。這兩個開關代表研究者決策。私有路徑的啟用指示以本節為準，`FLIGHT_MONITOR_SOURCE_APPROVED` 保留給原有公開路徑且維持未設定，公開 Git job 保持停用。工作流程另維持時鐘、Free、正式起點和時槽檢查。
+
 兩個正式 job 固定為 false。Cloudflare Worker 的派工與採集介面預設關閉，cron 清單為空，沒有 D1 綁定。啟用後由 Cloudflare 傳遞原定時槽，GitHub Actions 在標準 `ubuntu-24.04` runner 上執行 Node.js 24。LG GRAM 可關機。既有 repo 是公開的，標準 GitHub-hosted runner 免費。兩種路徑均不產生 Actions artifacts 或快取。保留 repo 目前的公開設定。[GitHub Actions 計費](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 
 ## 來源與儲存
