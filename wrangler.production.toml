@@ -1,12 +1,19 @@
 name = "taoyuan-flight-monitor-dispatch"
 main = "production-dispatch.mjs"
-compatibility_date = "2026-12-03"
+compatibility_date = "2026-12-04"
 workers_dev = false
 preview_urls = false
 
 [vars]
 DISPATCH_ENABLED = "0"
 IO_ENABLED = "0"
+STORAGE_MODE = "d1"
+D1_TRIAL_BYTES = "168000000"
 
 [triggers]
 crons = []
+
+[[d1_databases]]
+binding = "DB"
+database_name = "taoyuan-flight-monitor-private"
+database_id = "8bfc5052-7412-461c-9a9b-65c87b88a0f7"

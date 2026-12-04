@@ -59,8 +59,16 @@ jobs:
           node cloud-collection.mjs
 
   private-d1:
-    # Replace false only with the corresponding condition in PRODUCTION.md.
-    if: ${{ false }}
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' &&
+          vars.FLIGHT_MONITOR_SOURCE_APPROVED == '1' &&
+          vars.FLIGHT_MONITOR_CLOCK_APPROVED == '1' &&
+          vars.FLIGHT_MONITOR_STORAGE_MODE == 'd1' &&
+          vars.PRIVATE_D1_APPROVED == '1' &&
+          vars.D1_FREE_CONFIRMED == '1' &&
+          vars.FLIGHT_MONITOR_TRIAL_START != '' &&
+          inputs.trial_start == vars.FLIGHT_MONITOR_TRIAL_START }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
