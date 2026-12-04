@@ -36,7 +36,7 @@ export function d1Ledger(call) {
 const update = `UPDATE authority SET revision=?, state=?, bytes=bytes+?
   WHERE id=1 AND revision=? AND bytes+?<=? AND bytes+?=?
     AND json_extract(state, '$.start')=? AND json_extract(state, '$.limit')=?`;
-const insert = 'INSERT INTO snapshot(slot, gzip) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM authority WHERE id=1 AND revision=?)';
+const insert = 'INSERT INTO snapshot(slot, gzip) SELECT ?, unhex(?) WHERE EXISTS (SELECT 1 FROM authority WHERE id=1 AND revision=?)';
 const response = (value, status = 200) => Response.json(value, {
   status, headers: { 'cache-control': 'no-store' },
 });
@@ -75,7 +75,7 @@ export async function productionIO(request, env) {
     const sha = crypto.randomUUID();
     const statements = [env.DB.prepare(update).bind(sha, JSON.stringify(state), bytes.length, expected,
       bytes.length, limit, bytes.length, state.bytes, state.start, limit)];
-    if (bytes.length) statements.push(env.DB.prepare(insert).bind(slot, bytes, sha));
+    if (bytes.length) statements.push(env.DB.prepare(insert).bind(slot, bytes.toHex(), sha));
     const results = await env.DB.batch(statements);
     if (results.some(result => !result.success) || results[0].meta.changes !== 1 ||
         (bytes.length && results[1].meta.changes !== 1)) return response({}, 409);
