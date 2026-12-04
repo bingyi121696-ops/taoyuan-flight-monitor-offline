@@ -28,7 +28,7 @@ jobs:
           if not re.fullmatch(r'[a-f0-9]{64}', token):
               raise SystemExit('Test credential missing')
           start = 1893456000000
-          slot = start + 1800000
+          slot = start + 3600000
           payload = hashlib.shake_256(b'synthetic-d1-cpu-20261204').digest(499000)
           member = gzip.compress(payload, mtime=0)
           extra = 500000 - len(member)
@@ -36,8 +36,8 @@ jobs:
           fixture = member[:3] + bytes([16]) + member[4:10] + b'A'*(extra-1) + bytes([0]) + member[10:]
           assert len(fixture) == 500000 and gzip.decompress(fixture) == payload
           state = dict(version=1, start=start, mode='d1', limit=168000000,
-                       bytes=1000000, halt=None, attempts=[])
-          meta = json.dumps(dict(expected='038199c8-35d8-4220-a2c3-4eedcfd51149',
+                       bytes=1500000, halt=None, attempts=[])
+          meta = json.dumps(dict(expected='2cc26d8c-de23-4e31-8b2c-7feec098179f',
                                  state=state, slot=slot), separators=(',', ':')).encode()
           frame = struct.pack('>I', len(meta)) + meta + fixture
           with tempfile.TemporaryDirectory() as folder:
@@ -67,6 +67,14 @@ jobs:
                                     gzip_sha256=hashlib.sha256(fixture).hexdigest(), slot=slot)),flush=True)
               status, written = post('/replace',True)
               assert status == '200' and re.fullmatch('[0-9a-f-]{36}',written['sha'])
+              status, _ = post('/replace',True)
+              assert status == '409', 'stale revision was not rejected'
+              state['bytes'] = 2000000
+              conflict = json.dumps(dict(expected=written['sha'],state=state,slot=slot),
+                                    separators=(',', ':')).encode()
+              (tmp / 'frame').write_bytes(struct.pack('>I',len(conflict))+conflict+fixture)
+              status, _ = post('/replace',True)
+              assert status == '503', 'duplicate slot did not cause the transaction to fail'
               status, verified = post('/state')
-              assert status == '200' and verified['sha'] == written['sha'] and verified['state']['bytes'] == 1000000
+              assert status == '200' and verified['sha'] == written['sha'] and verified['state']['bytes'] == 1500000
           PY
