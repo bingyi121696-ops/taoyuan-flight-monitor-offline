@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { download, validPayload } from './collector.mjs';
 import { gitLedger } from './cloud-synthetic.mjs';
@@ -9,6 +10,10 @@ import { slotTime } from './scheduled-time.mjs';
 const step = 30 * 60_000;
 const window = 10 * 60_000;
 const slotCount = 336;
+// Natural dispatch starts on or after the slot. Leave one minute of the
+// five-minute job for collection, confirmation and the final D1 write.
+const waitCutoff = 4 * 60_000;
+const claimMargin = 10_000;
 const repository = 'bingyi121696-ops/taoyuan-flight-monitor-offline';
 const snapshotCap = { 'public-git': gitSnapshotBytes, d1: d1SnapshotBytes };
 
@@ -65,33 +70,53 @@ export async function clockSample(call, monotonic = () => performance.now(), wal
   };
 }
 
-export async function runProductionSlot(ledger, { start, mode, limit, slot, sample, fetchOnce }) {
+export async function runProductionSlot(ledger, { start, mode, limit, slot, sample, fetchOnce, wait }) {
   initialState(start, mode, limit);
   if (!Number.isSafeInteger(slot) || slot < start || (slot - start) % step ||
       slot >= start + slotCount * step) return 'outside_window';
-  const { sha, state } = await ledger.read();
-  if (!sha) throw new Error('Missing production revision');
-  validateState(state, { start, mode, limit });
-  if (state.halt) return 'halted';
-  const last = state.attempts.at(-1);
-  if (last?.status === 'pending') return 'pending';
-  if (last?.slot >= slot) return 'already_attempted';
-
   const deadline = slot + window;
-  const clock = await sample();
   const within = time => time.lower >= slot && time.upper < deadline;
-  const current = clock();
-  if (!within(current)) return 'outside_window';
-  if (last && current.lower - last.finished < step) return 'spacing_guard';
-  if (state.bytes + snapshotCap[mode] > limit) {
-    await ledger.replace(sha, { ...state, halt: 'capacity' });
-    return 'capacity';
+  let waited = false;
+  let state, clock, claim;
+  for (;;) {
+    const revision = await ledger.read();
+    const { sha } = revision;
+    state = revision.state;
+    if (!sha) throw new Error('Missing production revision');
+    validateState(state, { start, mode, limit });
+    if (state.halt) return 'halted';
+    const last = state.attempts.at(-1);
+    if (last?.status === 'pending') return 'pending';
+    if (last?.slot >= slot) return 'already_attempted';
+
+    clock = await sample();
+    const current = clock();
+    if (!within(current)) return 'outside_window';
+    if (last && current.lower - last.finished < step) {
+      // Allow for variation between independent clock samples. A fresh lower
+      // bound must still prove the full interval before we claim the slot.
+      const delay = last.finished + step - current.lower + 5_000;
+      if (!wait || waited || current.upper + delay + 2 * claimMargin >= slot + waitCutoff) {
+        return 'spacing_guard';
+      }
+      await wait(delay);
+      waited = true;
+      continue;
+    }
+    if (state.bytes + snapshotCap[mode] > limit) {
+      await ledger.replace(sha, { ...state, halt: 'capacity' });
+      return 'capacity';
+    }
+    if (waited && current.upper + claimMargin >= slot + waitCutoff) return 'spacing_guard';
+
+    claim = await ledger.replace(sha, {
+      ...state, attempts: [...state.attempts, { slot, status: 'pending' }],
+    });
+    const claimed = clock();
+    if (!within(claimed) || claimed.lower < current.lower ||
+        (waited && claimed.upper >= slot + waitCutoff)) return 'pending';
+    break;
   }
-  const claim = await ledger.replace(sha, {
-    ...state, attempts: [...state.attempts, { slot, status: 'pending' }],
-  });
-  const claimed = clock();
-  if (!within(claimed) || claimed.lower < current.lower) return 'pending';
 
   let response;
   try { response = await fetchOnce(deadline, slot, () => clock().upper); } catch { response = {}; }
@@ -148,6 +173,7 @@ async function main(env, [command, startText, mode, limitText]) {
   const ledger = d1 ? d1Ledger(call) : gitLedger(process.cwd(), 'origin', true);
   const status = await runProductionSlot(ledger, {
     start, slot, mode: env.STORAGE_MODE, limit, sample: () => clockSample(call), fetchOnce: download,
+    wait: d1 ? sleep : undefined,
   });
   if (['pending', 'halted', 'capacity'].includes(status)) process.exitCode = 1;
   return { status };
