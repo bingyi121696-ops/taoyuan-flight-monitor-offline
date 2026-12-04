@@ -15,10 +15,14 @@ export default {
 
     const start = parseScheduledTime(env.TRIAL_START);
     if (start % interval) throw new Error('Trial start must align to a half hour');
-    const slot = controller.scheduledTime;
+    const rawTime = controller.scheduledTime;
+    if (controller.cron !== cron || !Number.isSafeInteger(rawTime) || rawTime <= 0) return;
+    // Allow near-boundary delivery jitter while keeping the original half-hour slot.
+    const eventTime = rawTime < 100_000_000_000 ? rawTime * 1000 : rawTime;
+    const slot = Math.floor(eventTime / interval) * interval;
     const now = Date.now();
-    if (controller.cron !== cron || !Number.isSafeInteger(slot) || slot % interval ||
-        slot < start || slot >= start + 336 * interval || now < slot || now >= slot + window) return;
+    if (eventTime >= slot + window || slot < start || slot >= start + 336 * interval ||
+        now < slot || now >= slot + window) return;
     if (!env.DISPATCH_TOKEN) throw new Error('Dispatch credential required');
 
     const response = await fetch(endpoint, {
