@@ -1,0 +1,44 @@
+name: Synthetic Worker clock acceptance
+on:
+  push:
+    branches: [synthetic-d1-clock-20261204]
+    paths: ['.github/workflows/synthetic-d1-clock.yml']
+permissions: {}
+jobs:
+  clock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Measure Worker UTC and round trip
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import time
+          import urllib.request
+
+          url = 'https://taoyuan-flight-monitor-d1-synthetic.bingyi121696.workers.dev/clock'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+          def sample():
+              start_utc = time.time_ns()
+              started = time.monotonic_ns()
+              with opener.open(url, timeout=5) as response:
+                  worker = json.load(response)['utc']
+                  ray = response.headers.get('cf-ray')
+              end_utc = time.time_ns()
+              rtt = (time.monotonic_ns() - started) / 1e6
+              to_iso = lambda n: dt.datetime.fromtimestamp(n / 1000, dt.timezone.utc).isoformat()
+              offset = worker - (start_utc + end_utc) / 2e6
+              print(json.dumps(dict(worker_utc=to_iso(worker), runner_start_utc=to_iso(start_utc/1e6),
+                                    runner_end_utc=to_iso(end_utc/1e6), rtt_ms=round(rtt,3),
+                                    midpoint_offset_ms=round(offset,3), ray=ray)), flush=True)
+              return rtt <= 2000 and start_utc / 1e6 - 2000 <= worker <= end_utc / 1e6 + 2000
+
+          if not all([sample() for _ in range(5)]):
+              raise SystemExit('Clock or RTT exceeds configured budget')
+          PY
